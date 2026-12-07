@@ -5,3 +5,15 @@ node_modules/
 
 # Claude Artifact용 원본 백업 (Firebase 버전과 무관)
 team-board.claude-backup.html
+
+# 비밀 값
+.env
+.env.*
+!.env.example
+
+# 작업자 AGENTS.md는 scripts/sync-agents.sh가 생성 (원본은 docs/workers/)
+**/AGENTS.md
+!/AGENTS.md
+
+# 다이어그램 변환 결과는 필요할 때만 커밋
+# docs/diagrams/export/

@@ -1,0 +1,6 @@
+# 이 경로가 바뀌면 지정한 사람이 리뷰어로 자동 지정된다. @리더아이디 를 실제 GitHub 아이디로 바꾼다.
+# (Branch protection에서 "Require review from Code Owners"를 켜면 승인 없이는 병합 불가)
+/contracts/    @{{리더_GitHub_아이디}}
+/docs/adr/     @{{리더_GitHub_아이디}}
+/.github/      @{{리더_GitHub_아이디}}
+/team.conf     @{{리더_GitHub_아이디}}
