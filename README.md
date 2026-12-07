@@ -11,6 +11,7 @@
 | 검증 규칙 | `docs/06_검증_규칙.md` | 무엇을 보면 "완료"로 인정하나 (증거 없이 완료 없음) |
 | 협업 규칙 | `docs/07_협업_규칙.md` | 브랜치, 커밋, PR, 리뷰, 릴리스, 이슈, GitHub 설정 |
 | 결정 기록 (ADR) | `docs/adr/` | "왜 이렇게 했지?"의 답. 계약이 바뀌면 필수 |
+| CI/CD 규칙 | `docs/08_CICD_규칙.md` | CI 실패 처리, CI 변경 규칙, 배포 켜는 조건, 되돌리기 |
 | CI / CD | `.github/workflows/` | PR마다 규칙, 테스트, 다이어그램 자동 검사 / main 병합 시 배포 (기본 꺼짐) |
 | PR, 이슈 양식 | `.github/` | 검증 증거 칸이 있는 PR 템플릿, 버그/기능 이슈 템플릿, CODEOWNERS |
 | 작업자 문서 | `docs/workers/` | 작업자 1명당 문서 1개. 기본 4개 + 템플릿 |
@@ -44,8 +45,17 @@
 
 ## 새 프로젝트 시작 순서
 
-### 1. 저장소 복사
-GitHub에서 **Use this template** → 새 저장소 만들기 → 내 PC(WSL Ubuntu 권장)에 clone
+### 1. 저장소 복사 + VS Code로 열기
+GitHub에서 **Use this template** → 새 저장소 만들기 → **WSL Ubuntu 터미널**에서:
+```bash
+cd ~
+git clone https://github.com/<계정>/<새저장소>.git
+cd <새저장소>
+code .
+```
+- WSL 안에서 `code .`로 열면 VS Code가 **WSL 모드**로 열려서, VS Code 터미널도 bash가 됩니다. (`scripts/*.sh`, Herdr가 그대로 동작)
+- 처음이면 VS Code에 **WSL 확장**(Microsoft)이 자동으로 설치됩니다.
+- Windows 폴더(`C:\...`)가 아니라 **WSL 안(`~`)에** 두는 게 빠르고 권한 문제도 적습니다.
 
 > 이 저장소를 템플릿으로 쓰려면 GitHub 저장소 **Settings → General → Template repository**를 체크해 둡니다.
 
@@ -94,7 +104,7 @@ cd ../<저장소이름>-worktrees/A/pipeline && hc run --bg codex
 ```
 
 ### 8. 관리자에게 첫 지시
-"`docs/00_관리자_Claude.md` 8번의 질문부터 나에게 물어보고, 0단계(계약 만들기)를 시작해줘."
+"`docs/00_관리자_Claude.md` 9절의 질문부터 나에게 물어보고, 0단계(계약 만들기)를 시작해줘."
 
 ---
 
