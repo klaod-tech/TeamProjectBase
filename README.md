@@ -33,7 +33,7 @@
    ├── 작업자 B (Codex) ── /backend   ── AGENTS.md
    ├── 작업자 C (Codex) ── /web       ── AGENTS.md
    ├── 작업자 D (Codex) ── /infra     ── AGENTS.md
-   └── 작업자 E, F ...  (필요하면 추가. 최소 4명, 고정 아님)
+   └── ... 작업자 N  (프로젝트마다 N명. team.conf로 정함)
 ```
 
 - 작업자는 **자기 폴더만** 고치고, 각자 **git worktree + 자기 브랜치**에서 일합니다.
@@ -62,8 +62,8 @@ grep -rn "{{" docs contracts tasks.md CLAUDE.md AGENTS.md
 | `{{기간}}` | 방학 44일 |
 | `{{기술_스택}}` | Vercel, Supabase, FastAPI ... |
 
-### 3. 작업자 정하기 (최소 4명)
-`team.conf`를 프로젝트에 맞게 고칩니다. 작업자를 더 늘리려면:
+### 3. 작업자 정하기 (N명)
+작업자 수는 프로젝트마다 정합니다(N명). 기본으로 4명(A~D)이 들어 있으니 `team.conf`에서 줄을 지우거나 추가합니다. 작업자를 추가하려면:
 ```bash
 bash scripts/new-worker.sh E test "테스트"
 ```
