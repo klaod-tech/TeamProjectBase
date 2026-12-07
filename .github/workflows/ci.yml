@@ -1,0 +1,172 @@
+# CI: PR과 작업 브랜치 push마다 규칙과 테스트를 자동 검사한다.
+# 폴더(backend, web, pipeline, infra)가 아직 없거나 설정 파일이 없으면 해당 검사는 자동으로 건너뛴다.
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, "work/**", "manager/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      backend_py: ${{ steps.d.outputs.backend_py }}
+      pipeline_py: ${{ steps.d.outputs.pipeline_py }}
+      web_node: ${{ steps.d.outputs.web_node }}
+      openapi: ${{ steps.d.outputs.openapi }}
+      compose: ${{ steps.d.outputs.compose }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: |
+          has(){ for f in "$@"; do [ -f "$f" ] && { echo true; return; }; done; echo false; }
+          echo "backend_py=$(has backend/requirements.txt backend/pyproject.toml)" >> "$GITHUB_OUTPUT"
+          echo "pipeline_py=$(has pipeline/requirements.txt pipeline/pyproject.toml)" >> "$GITHUB_OUTPUT"
+          echo "web_node=$(has web/package.json)" >> "$GITHUB_OUTPUT"
+          echo "openapi=$(has contracts/openapi.yaml)" >> "$GITHUB_OUTPUT"
+          echo "compose=$(has infra/docker-compose.yml infra/compose.yml)" >> "$GITHUB_OUTPUT"
+
+  rules:
+    name: 팀 규칙 (담당 폴더, ADR, 비밀 키)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: 비교 기준 정하기
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "ref=origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+            echo "branch=$HEAD_REF" >> "$GITHUB_OUTPUT"
+          else
+            git rev-parse --verify -q origin/develop >/dev/null && b=origin/develop || b=origin/main
+            echo "ref=$b" >> "$GITHUB_OUTPUT"
+            echo "branch=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 작업자는 자기 담당 폴더만 수정
+        env: { BRANCH: "${{ steps.base.outputs.branch }}", BASE: "${{ steps.base.outputs.ref }}" }
+        run: bash scripts/check-ownership.sh "$BRANCH" "$BASE"
+      - name: 계약 변경 시 ADR 필수
+        env: { BASE: "${{ steps.base.outputs.ref }}" }
+        run: bash scripts/check-adr.sh "$BASE"
+      - name: 비밀 키 검사 (gitleaks)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest detect --source /repo --no-banner --redact
+      - name: .env 파일이 커밋되지 않았는지
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
+          [ -z "$bad" ] || { echo "❌ 커밋된 .env: $bad"; exit 1; }
+
+  diagrams:
+    name: 다이어그램 (문법, ERD 일치)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i -g @mermaid-js/mermaid-cli
+      - name: 검사
+        env: { MMDC: mmdc }
+        run: bash scripts/render-diagrams.sh --check
+      - name: develop에 들어가면 SVG를 만들어 내려받을 수 있게 올림
+        if: github.ref == 'refs/heads/develop'
+        env: { MMDC: mmdc }
+        run: bash scripts/render-diagrams.sh
+      - if: github.ref == 'refs/heads/develop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagrams-svg
+          path: docs/diagrams/export/
+
+  contracts:
+    needs: detect
+    if: needs.detect.outputs.openapi == 'true'
+    name: API 명세 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx -y @redocly/cli lint contracts/openapi.yaml
+
+  backend:
+    needs: detect
+    if: needs.detect.outputs.backend_py == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          pip install -U pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install -e ".[dev]" || pip install -e .; fi
+          pip install pytest ruff
+      - run: ruff check .
+      - run: pytest -q
+
+  pipeline:
+    needs: detect
+    if: needs.detect.outputs.pipeline_py == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: pipeline } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          pip install -U pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install -e ".[dev]" || pip install -e .; fi
+          pip install pytest ruff
+      - run: ruff check .
+      - run: pytest -q
+
+  web:
+    needs: detect
+    if: needs.detect.outputs.web_node == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: npm run lint --if-present
+      - run: npm test --if-present
+      - run: npm run build --if-present
+
+  integration:
+    needs: [detect, backend]
+    if: always() && needs.detect.outputs.compose == 'true' && needs.backend.result != 'failure'
+    name: 통합 검사 (docker compose + 스모크)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 테스트용 .env 만들기 (.env.example의 이름만, 값은 CI 전용)
+        run: |
+          f=infra/.env.example; [ -f "$f" ] && cp "$f" infra/.env || touch infra/.env
+      - name: 띄우기
+        run: |
+          file=infra/docker-compose.yml; [ -f "$file" ] || file=infra/compose.yml
+          docker compose -f "$file" --env-file infra/.env up -d --build
+      - name: 스모크 테스트
+        run: bash scripts/smoke-test.sh "${{ vars.CI_BASE_URL || 'http://localhost:8000' }}"
+      - name: 실패하면 로그 출력
+        if: failure()
+        run: |
+          file=infra/docker-compose.yml; [ -f "$file" ] || file=infra/compose.yml
+          docker compose -f "$file" logs --tail=200
+      - name: 정리
+        if: always()
+        run: |
+          file=infra/docker-compose.yml; [ -f "$file" ] || file=infra/compose.yml
+          docker compose -f "$file" down -v

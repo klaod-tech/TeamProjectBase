@@ -1,0 +1,45 @@
+# CD: main에 병합되면 배포한다. 기본은 꺼져 있다.
+# 켜는 법 (Settings → Secrets and variables → Actions → Variables):
+#   DEPLOY_BACKEND = true      서버 PC(self-hosted runner)에 백엔드 배포
+#   PUBLIC_BASE_URL = https://api.example.com   배포 후 스모크 테스트 주소
+#
+# 프론트(Vercel 등)는 저장소 연결(Git integration)만 하면 main은 자동 배포, PR은 미리보기 주소가 생긴다.
+# 그래서 여기서는 프론트 배포를 하지 않고, 배포 후 확인만 한다.
+#
+# ⚠ self-hosted runner는 비공개 저장소에서만 쓴다. (공개 저장소면 외부인이 PR로 서버 PC에서 코드를 실행할 수 있음)
+name: cd
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false
+
+jobs:
+  deploy-backend:
+    if: vars.DEPLOY_BACKEND == 'true'
+    runs-on: [self-hosted]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 배포 전 이벤트 백업
+        run: |
+          if [ -x infra/backup.sh ]; then bash infra/backup.sh --reason "before_deploy_${GITHUB_SHA::7}"; else echo "⚠ infra/backup.sh 없음: 백업 건너뜀"; fi
+      - name: 배포 (docker compose)
+        run: |
+          file=infra/docker-compose.yml; [ -f "$file" ] || file=infra/compose.yml
+          # .env는 서버 PC에 미리 둔다 (저장소에 없음)
+          docker compose -f "$file" up -d --build --remove-orphans
+      - name: 로컬 스모크 테스트
+        run: bash scripts/smoke-test.sh "${{ vars.LOCAL_BASE_URL || 'http://localhost:8000' }}"
+
+  smoke-public:
+    needs: [deploy-backend]
+    if: always() && vars.PUBLIC_BASE_URL != '' && needs.deploy-backend.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 외부 주소 스모크 테스트
+        run: bash scripts/smoke-test.sh "${{ vars.PUBLIC_BASE_URL }}"
