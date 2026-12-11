@@ -3,6 +3,8 @@
 | 파일 | 누가 만드나 |
 |---|---|
 | `erd.generated.mmd` | **자동** (`scripts/render-diagrams.sh`가 `contracts/schema.sql`에서 생성). 직접 고치지 않는다 |
+| `architecture.mmd` + 발표용 원본(draw.io, Figma 등) | 관리자 Claude. `05` 문서 3절 지침대로 |
+| `samples/` | "이런 느낌으로"의 기준이 되는 견본 이미지 |
 | `erd.report.mmd` 등 `*.mmd` | 관리자 Claude (보고서용 축약판, 별도 그림) |
 | `export/*.svg` | **자동** (`scripts/render-diagrams.sh`) |
 
