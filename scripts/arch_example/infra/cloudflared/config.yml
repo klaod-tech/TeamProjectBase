@@ -1,0 +1,7 @@
+tunnel: example
+ingress:
+  - hostname: api.example.com
+    service: http://caddy:80
+  - hostname: files.example.com
+    service: http://rustfs:9000
+  - service: http_status:404

@@ -21,13 +21,13 @@
 
 | 이런 일이 생기면 | 같이 고칠 그림 |
 |---|---|
-| `contracts/schema.sql` 변경 | ERD |
+| `contracts/schema.sql` 변경 | ERD (자동) |
+| `docker-compose.yml`, `Caddyfile`, 설정 파일 변경 | 시스템 아키텍처 (자동 + notes 질문) |
 | 권한, 역할 변경 | 유스케이스 |
 | API 흐름 변경 (`contracts/openapi.yaml`) | 시퀀스 |
 | 데이터 상태 규칙 변경 (승인, 삭제 요청 등) | 상태 다이어그램 |
 | 처리 단계 변경 (파이프라인 등) | 플로차트 |
 | 일정 변경, 단계 완료 | 간트 차트 |
-| 서버, 배포 구조 변경 | 시스템 아키텍처 |
 
 - 단계가 끝날 때마다 관리자가 **전체 그림을 문서와 대조**하고 {{리더}}에게 "바뀐 그림 목록"을 보고한다.
 
@@ -55,15 +55,55 @@
 
 ---
 
-## 3. 시스템 아키텍처
+## 3. 시스템 아키텍처 (자동 생성 + 질문)
 
-```mermaid
-flowchart LR
-    U["사용자 브라우저"] --> F["프론트<br/>{{배포 서비스}}"]
-    F --> B["백엔드<br/>{{프레임워크}}"]
-    F -- "로그인" --> A["인증<br/>{{서비스}}"]
-    B --> D[("DB<br/>{{서비스}}")]
+**아키텍처 그림도 손으로 처음부터 그리지 않는다.** 설정 파일에서 "무엇이 어디에 있고 어디로 연결되는지"를 자동으로 뽑고, 파일로 알 수 없는 것만 {{리더}}에게 물어서 채운다.
+
+### 무엇을 자동으로 읽나 (`scripts/arch.py`)
+| 그림 요소 | 읽는 파일 |
+|---|---|
+| 서버(PC) 묶음과 그 안의 컨테이너, 포트 | `docker-compose.yml` (폴더 이름 또는 `x-host:`가 서버 이름) |
+| 컨테이너끼리 연결 | `depends_on`, 환경변수 안의 `서비스:포트`, `*_HOST`·`*_URL` |
+| 다른 PC로 가는 연결 | `core-pc:8080`처럼 **서버 이름(+`-pc`)과 포트**가 적힌 값 |
+| DB·큐·저장소 연결 | Spring `application.yml/.properties` (`datasource.url`, `rabbitmq.host`, `kafka.bootstrap-servers` 등) |
+| 경로별 라우팅 (`/api/**` → core) | `Caddyfile`의 `handle` + `reverse_proxy` |
+| 외부에서 들어오는 주소 | cloudflared `config.yml`의 `ingress` |
+| 모니터링 수집 대상 | `prometheus.yml`의 `targets` |
+| 외부 API (FCM, 카카오, NAVER 등) | 환경변수와 설정 이름 |
+| CI/CD | `.github/workflows/*.yml` |
+
+### 흐름
 ```
+① python3 scripts/arch.py collect    → architecture.auto.yaml (자동, 직접 고치지 않음)
+② python3 scripts/arch.py questions  → 사람에게 물어볼 목록
+③ 관리자가 {{리더}}에게 질문 → 답을 architecture.notes.yaml에 적음
+④ bash scripts/render-diagrams.sh   → architecture.d2(발표용) + architecture.mmd(문서용) + SVG/PNG
+⑤ CI: 설정 파일이 바뀌었는데 그림이 그대로면 PR 실패
+```
+
+### 관리자가 할 일
+1. 새 서비스나 서버가 생기면(compose 변경) `questions`를 돌린다.
+2. **질문은 한 번에 모아서, 짧게** {{리더}}에게 묻는다. 예:
+   - "`run` 묶음을 그림에 뭐라고 표시할까요? (예: run PC)"
+   - "`run-api → core-api` 연결에 붙일 설명이 있나요? (예: 내부 API)"
+   - "사용자는 무엇으로 접속하나요?"
+3. 답을 `docs/diagrams/architecture.notes.yaml`에 적고 `render-diagrams.sh`를 돌린다.
+4. **견본 맞추기:** `docs/diagrams/samples/`의 견본 이미지를 보고 색(`hosts.*.color`), 묶음(`groups`), 모듈 목록(`services.*.modules`)을 비슷하게 맞춘다.
+5. 발표용 최종본은 자동 배치 결과를 보고, 어색하면 notes의 묶음과 순서를 조정해서 다시 생성한다. 그래도 부족하면 SVG를 바탕으로 손으로 다듬는다.
+
+### notes 칸 요약
+| 칸 | 용도 |
+|---|---|
+| `title`, `subtitle`, `network` | 제목, 부제, 서버들을 감싸는 네트워크 이름 (예: Tailscale 사설망) |
+| `hosts.<서버>` | 표시 이름(`label`), 테두리 색(`color`) |
+| `groups` | 서버 안의 묶음 (예: API Gateway = cloudflared + caddy) |
+| `services.<서버.서비스>` | 표시 이름, 한 줄 설명, `modules`(서비스 안 기능 목록) |
+| `edges` | `match: "a->b"`로 자동 연결에 설명 붙이기 / `hide: true`로 숨기기 / `from`, `to`로 손으로 추가 |
+| `external` | 외부 API 표시 이름 바꾸기, 숨기기 |
+| `clients` | 사용자, 앱처럼 서버 밖에서 들어오는 것 |
+| `ignore` | 그림에서 뺄 서비스나 서버 |
+
+예제는 `scripts/arch_example/`에 있다 (PC 4대 구성). `python3 scripts/arch.py render --root scripts/arch_example`
 
 ---
 

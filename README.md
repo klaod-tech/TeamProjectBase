@@ -7,7 +7,7 @@
 |---|---|---|
 | 관리자 지침 | `docs/00_관리자_Claude.md` | 결정사항, 작업자 구성, 진행 순서, 작업 관리, git 규칙 |
 | 운영 점검표 | `docs/00_운영유의사항.md` | 비밀 키, 백업, 요청 제한, CORS, 용량 등 "나중에 반드시 터지는 것" |
-| 보고서 다이어그램 | `docs/05_보고서_다이어그램_Claude.md` | ERD(자동 생성), 유스케이스, 시퀀스, 상태, 플로차트, 간트 (Mermaid) |
+| 보고서 다이어그램 | `docs/05_보고서_다이어그램_Claude.md` | ERD·시스템 아키텍처(자동 생성 + 질문), 유스케이스, 시퀀스, 상태, 플로차트, 간트 |
 | 검증 규칙 | `docs/06_검증_규칙.md` | 무엇을 보면 "완료"로 인정하나 (증거 없이 완료 없음) |
 | 협업 규칙 | `docs/07_협업_규칙.md` | 브랜치, 커밋, PR, 리뷰, 릴리스, 이슈, GitHub 설정 |
 | 결정 기록 (ADR) | `docs/adr/` | "왜 이렇게 했지?"의 답. 계약이 바뀌면 필수 |
@@ -117,7 +117,7 @@ PR을 열거나 작업 브랜치에 push하면 `.github/workflows/ci.yml`이 돌
 | 담당 폴더 | 작업자 브랜치(`work/<id>-...`)가 `team.conf`의 자기 폴더 밖을 고침 |
 | ADR | `contracts/`가 바뀌었는데 새 ADR이 없음 |
 | 비밀 키 | 키, 토큰이 커밋됨 (gitleaks), `.env` 커밋 |
-| 다이어그램 | Mermaid 문법 오류, ERD가 `schema.sql`과 다름 |
+| 다이어그램 | Mermaid·D2 문법 오류, ERD가 `schema.sql`과 다름, 아키텍처 그림이 compose 등 설정 파일과 다름 |
 | API 명세 | `contracts/openapi.yaml` 형식 오류 |
 | 테스트 | `backend`, `pipeline`(Python: ruff + pytest), `web`(Node: lint, test, build) |
 | 통합 | `infra/docker-compose.yml`로 전체를 띄우고 스모크 테스트 |
@@ -132,7 +132,8 @@ PR을 열거나 작업 브랜치에 push하면 `.github/workflows/ci.yml`이 돌
 | `bash scripts/sync-agents.sh` | 작업자 문서 원본을 각 worktree에 다시 배포 |
 | `bash scripts/new-worker.sh <id> <폴더> "<역할>"` | 작업자 추가 (폴더 겹치면 거부) |
 | `bash scripts/new-adr.sh "제목"` | 새 ADR 파일 |
-| `bash scripts/render-diagrams.sh` | ERD 자동 생성 + 모든 그림 SVG 변환 (`--check`: 검사만) |
+| `bash scripts/render-diagrams.sh` | ERD·아키텍처 자동 생성 + 모든 그림 SVG 변환 (`--check`: 검사만) |
+| `python3 scripts/arch.py questions` | 아키텍처 그림에 필요한데 설정 파일로는 알 수 없는 것 → 질문 목록 |
 | `bash scripts/check-ownership.sh` | 내 브랜치가 담당 폴더만 고쳤는지 (CI와 같은 검사) |
 | `bash scripts/check-adr.sh` | 계약 변경에 ADR이 있는지 (CI와 같은 검사) |
 | `bash scripts/smoke-test.sh <주소>` | 배포 후 확인 |

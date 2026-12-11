@@ -10,7 +10,7 @@
 | 작업(job) | 언제 실행 | 무엇을 | 실패하면 누가 고치나 |
 |---|---|---|---|
 | `rules` | 항상 | 담당 폴더, 계약 변경 시 ADR, 비밀 키(gitleaks), `.env` 커밋 | 브랜치 주인 |
-| `diagrams` | 항상 | Mermaid 문법, ERD = `schema.sql` | 관리자 (다이어그램은 관리자 담당) |
+| `diagrams` | 항상 | Mermaid·D2 문법, ERD = `schema.sql`, 아키텍처 = compose 등 설정 파일 | 관리자 (다이어그램은 관리자 담당) |
 | `contracts` | `contracts/openapi.yaml`이 있으면 | API 명세 형식 | 관리자 |
 | `backend` / `pipeline` | 해당 폴더에 `requirements.txt` 또는 `pyproject.toml`이 있으면 | ruff + pytest | 해당 작업자 |
 | `web` | `web/package.json`이 있으면 | lint, test, build (`--if-present`) | 해당 작업자 |

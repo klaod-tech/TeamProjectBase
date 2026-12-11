@@ -1,0 +1,8 @@
+:80 {
+	handle /api/v1/runs/* {
+		reverse_proxy run-pc:8080
+	}
+	handle /api/* {
+		reverse_proxy core-pc:8080
+	}
+}

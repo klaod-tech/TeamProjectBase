@@ -1,0 +1,81 @@
+%% 자동 생성: scripts/arch.py render. 직접 고치지 말고 architecture.notes.yaml을 고친다.
+flowchart LR
+  subgraph net["Tailscale 사설망"]
+  subgraph h_core["core PC"]
+    subgraph core_core_api["Spring Boot<br/><small>core 서비스 :8080</small>"]
+      direction TB
+      core_core_api_m0["회원"]
+      core_core_api_m1["코스"]
+      core_core_api_m2["코스 자동 생성"]
+      core_core_api_m3["랭킹"]
+      core_core_api_m4["리뷰"]
+      core_core_api_m5["알림"]
+    end
+    style core_core_api fill:#E8F5EE,stroke:#18794E
+    core_core_db[("PostgreSQL<br/><small>core DB + PostGIS</small>")]
+    core_graphhopper["GraphHopper<br/><small>길찾기, 국내 OSM</small>"]
+  end
+  style h_core stroke:#18794E,stroke-width:2px,fill:#fff
+  subgraph h_infra["인프라 PC"]
+    subgraph g_infra_0["API Gateway"]
+      infra_cloudflared["cloudflared<br/><small>tunnel</small>"]
+      infra_caddy["Caddy<br/><small>gateway, 경로 라우팅</small>"]
+    end
+    subgraph g_infra_1["Messaging & Events"]
+      infra_rabbitmq["RabbitMQ<br/><small>이벤트 큐 + DLQ</small>"]
+    end
+    subgraph g_infra_2["Object Storage"]
+      infra_rustfs["RustFS<br/><small>사진 저장소 (S3)</small>"]
+    end
+    infra_alloy["alloy<br/><small>monitoring</small>"]
+  end
+  style h_infra stroke:#E5484D,stroke-width:2px,fill:#fff
+  subgraph h_ops["운영 PC"]
+    subgraph g_ops_0["Data Collection"]
+      ops_loki["loki<br/><small>monitoring</small>"]
+      ops_prometheus["prometheus<br/><small>monitoring</small>"]
+      ops_blackbox["blackbox<br/><small>monitoring</small>"]
+    end
+    ops_grafana["grafana<br/><small>monitoring</small>"]
+  end
+  style h_ops stroke:#8E4EC6,stroke-width:2px,fill:#fff
+  subgraph h_run["run PC"]
+    subgraph run_run_api["Spring Boot<br/><small>run 서비스 :8080</small>"]
+      direction TB
+      run_run_api_m0["러닝 기록"]
+      run_run_api_m1["완주 판정"]
+      run_run_api_m2["고스트 대결"]
+    end
+    style run_run_api fill:#E8F5EE,stroke:#18794E
+    run_run_db[("PostgreSQL<br/><small>run DB</small>")]
+  end
+  style h_run stroke:#F76B15,stroke-width:2px,fill:#fff
+  end
+  style net stroke-dasharray:5 5,fill:#FAFAFA
+  user(["사용자"])
+  flutter(["Flutter 앱"])
+  user --> flutter
+  flutter -->|"HTTPS"| infra_cloudflared
+  core_core_api --> core_core_db
+  core_core_api --> core_graphhopper
+  core_core_api -->|"AMQP"| infra_rabbitmq
+  core_core_api -->|"사진 업로드"| infra_rustfs
+  infra_alloy -.->|"로그 push (Alloy)"| ops_loki
+  infra_caddy -->|"/api/**"| core_core_api
+  infra_caddy -->|"/api/v1/runs/**"| run_run_api
+  infra_cloudflared -->|"api.example.com"| infra_caddy
+  infra_cloudflared -->|"files.example.com"| infra_rustfs
+  ops_prometheus -.->|"core"| core_core_api
+  ops_prometheus -.->|"run"| run_run_api
+  run_run_api -->|"내부 API"| core_core_api
+  run_run_api -->|"AMQP 이벤트"| infra_rabbitmq
+  run_run_api --> run_run_db
+  ext0{{"Discord 알림"}}
+  ops_grafana -.-> ext0
+  ext1{{"FCM 푸시"}}
+  core_core_api -.-> ext1
+  ext2{{"NAVER API HUB (장소 검색)"}}
+  core_core_api -.-> ext2
+  ext3{{"소셜 로그인 (Kakao, Google)"}}
+  core_core_api -.-> ext3
+  ci[["GitHub Actions<br/>CI/CD"]]
