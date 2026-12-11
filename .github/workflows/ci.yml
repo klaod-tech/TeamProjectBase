@@ -74,16 +74,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm i -g @mermaid-js/mermaid-cli
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install pyyaml
-      - name: d2 설치 (발표용 아키텍처 그림)
-        env: { D2_VERSION: v0.7.1 }
-        run: |
-          curl -fsSL -o /tmp/d2.tgz "https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-amd64.tar.gz"
-          mkdir -p /tmp/d2 && tar xzf /tmp/d2.tgz -C /tmp/d2
-          sudo install "$(find /tmp/d2 -name d2 -type f | head -1)" /usr/local/bin/d2
-          d2 --version
       - name: 검사
         env: { MMDC: mmdc }
         run: bash scripts/render-diagrams.sh --check

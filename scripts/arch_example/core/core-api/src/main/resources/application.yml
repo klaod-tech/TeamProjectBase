@@ -1,8 +1,0 @@
-spring:
-  datasource:
-    url: jdbc:postgresql://core-db:5432/core
-  rabbitmq:
-    host: ${SPRING_RABBITMQ_HOST:infra-pc}
-app:
-  storage:
-    url: http://infra-pc:9000

@@ -117,7 +117,7 @@
 | 작업자는 자기 담당 폴더만 수정 | `scripts/check-ownership.sh` (`team.conf` 기준) |
 | 계약 변경에는 ADR 필수 | `scripts/check-adr.sh` |
 | 비밀 키, `.env` 커밋 금지 | gitleaks, `.env` 검사 |
-| 다이어그램 문법, ERD = `schema.sql`, 아키텍처 = 설정 파일 | `scripts/render-diagrams.sh --check` (`scripts/arch.py check`) |
+| 다이어그램 문법, ERD = `schema.sql` | `scripts/render-diagrams.sh --check` |
 | API 명세 형식 | redocly lint |
 | 테스트, lint, build | 폴더별 (backend, pipeline, web) |
 | 통합 + 스모크 | `infra/docker-compose.yml`이 있으면 |
