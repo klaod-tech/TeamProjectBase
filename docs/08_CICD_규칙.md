@@ -12,11 +12,13 @@
 | `rules` | 항상 | 담당 폴더, 계약 변경 시 ADR, 비밀 키(gitleaks), `.env` 커밋 | 브랜치 주인 |
 | `diagrams` | 항상 | Mermaid 문법, ERD = `schema.sql` | 관리자 (다이어그램은 관리자 담당) |
 | `contracts` | `contracts/openapi.yaml`이 있으면 | API 명세 형식 | 관리자 |
-| `backend` / `pipeline` | 해당 폴더에 `requirements.txt` 또는 `pyproject.toml`이 있으면 | ruff + pytest | 해당 작업자 |
+| `backend` / `pipeline` | 해당 폴더에 `requirements.txt` 또는 `pyproject.toml`이 있으면 | pytest (+ ruff: **프로젝트에 ruff 설정이 있을 때만**) | 해당 작업자 |
 | `web` | `web/package.json`이 있으면 | lint, test, build (`--if-present`) | 해당 작업자 |
 | `integration` | `infra/docker-compose.yml`이 있으면 | 전체를 띄우고 `scripts/smoke-test.sh` | 관리자가 원인 작업자를 찾아 배정 |
 
 - 폴더나 설정 파일이 없으면 그 작업은 **자동으로 건너뛴다.** 프로젝트 초반에 CI가 비어 보이는 건 정상이다.
+- 시험에 DB가 필요하면 `ci.yml`의 `backend` 작업에 있는 **PostgreSQL 서비스 주석**을 풀어서 쓴다. (CI 안에 시험용 DB를 띄운다)
+- lint 규칙은 프로젝트가 정한다. 설정 없이 기본 규칙을 강제하면 기존 코드가 한꺼번에 실패한다.
 - 실행 조건: `develop`, `main`으로 가는 PR / `develop`, `work/**`, `manager/**` 브랜치에 push
 
 ---

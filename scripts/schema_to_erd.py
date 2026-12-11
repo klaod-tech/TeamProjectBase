@@ -7,6 +7,8 @@
   create table [if not exists] [schema.]이름 ( ... );
   칸 정의의 primary key / references 표(칸)
   표 제약: primary key (칸), foreign key (칸) references 표(칸)
+  alter table ... add column / add [constraint x] foreign key / drop column (마이그레이션에서 뒤에 붙인 것)
+  Alembic 프로젝트라면: alembic upgrade head --sql > contracts/schema.sql 로 만든 SQL을 그대로 넣어도 된다
 지원하지 않는 문법이 있으면 그 줄은 건너뛰고, 결과 맨 위 주석에 경고를 남긴다.
 """
 import re
@@ -83,6 +85,36 @@ def parse(sql: str):
                 fks[col] = bare(ref.group(1))
             cols.append((col, ctype))
         tables[tname] = (cols, pks, fks)
+
+    # 마이그레이션이 뒤에서 붙인 것: ALTER TABLE ... ADD COLUMN / ADD [CONSTRAINT x] FOREIGN KEY / DROP COLUMN
+    clean = strip_comments(sql)
+    for m in re.finditer(r"alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w.\"]+)\s+(.*?);", clean, re.I | re.S):
+        tname = bare(m.group(1))
+        if tname not in tables:
+            warnings.append(f"ALTER 대상 표 없음: {tname}")
+            continue
+        cols, pks, fks = tables[tname]
+        for action in split_top_level(m.group(2)):
+            add_col = re.match(r'add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?("?\w+"?)\s+(.+)', action, re.I | re.S)
+            add_fk = re.search(r"foreign\s+key\s*\(([^)]*)\)\s*references\s+([\w.\"]+)", action, re.I)
+            drop_col = re.match(r'drop\s+(?:column\s+)?(?:if\s+exists\s+)?("?\w+"?)', action, re.I)
+            if add_fk:
+                for c in add_fk.group(1).split(","):
+                    fks[bare(c)] = bare(add_fk.group(2))
+            elif add_col and add_col.group(1).lower() not in ("constraint", "primary", "unique", "check"):
+                col = bare(add_col.group(1))
+                if col not in {c for c, _ in cols}:
+                    cols.append((col, mermaid_type(re.split(r"\s+(?:not|null|default|references|primary|unique|check)\b", add_col.group(2), maxsplit=1, flags=re.I)[0])))
+                ref = re.search(r"\breferences\s+([\w.\"]+)", action, re.I)
+                if ref:
+                    fks[col] = bare(ref.group(1))
+            elif drop_col and drop_col.group(1).lower() != "constraint":
+                col = bare(drop_col.group(1))
+                cols[:] = [(c, t) for c, t in cols if c != col]
+                fks.pop(col, None)
+
+    tables.pop("alembic_version", None)  # 마이그레이션 도구의 내부 표
+    for tname, (cols, pks, fks) in tables.items():
         for col, target in fks.items():
             rels.append((target, tname, col))
     return tables, rels, warnings
