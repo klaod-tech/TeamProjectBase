@@ -1,0 +1,6 @@
+{
+  "name": "teamprojectbase-scripts",
+  "private": true,
+  "description": "scripts/erd_layout.js(보고서용 ERD 배치)가 쓰는 의존성",
+  "dependencies": { "elkjs": "0.9.3" }
+}

@@ -103,6 +103,15 @@ jobs:
     if: needs.detect.outputs.backend_py == 'true'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
+    # DB가 필요한 시험이면 아래 주석을 풀고, 시험이 읽는 환경변수(예: TEST_DATABASE_URL)를 env에 맞춘다
+    # services:
+    #   postgres:
+    #     image: postgres:16
+    #     env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: app_test }
+    #     ports: ["5432:5432"]
+    #     options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    # env:
+    #   TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -111,7 +120,9 @@ jobs:
           pip install -U pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install -e ".[dev]" || pip install -e .; fi
           pip install pytest ruff
-      - run: ruff check .
+      - name: ruff (프로젝트에 ruff 설정이 있을 때만)
+        run: |
+          if grep -qs '\[tool.ruff' pyproject.toml || [ -f ruff.toml ] || [ -f .ruff.toml ]; then ruff check .; else echo "ruff 설정 없음, 건너뜀"; fi
       - run: pytest -q
 
   pipeline:
@@ -127,7 +138,9 @@ jobs:
           pip install -U pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install -e ".[dev]" || pip install -e .; fi
           pip install pytest ruff
-      - run: ruff check .
+      - name: ruff (프로젝트에 ruff 설정이 있을 때만)
+        run: |
+          if grep -qs '\[tool.ruff' pyproject.toml || [ -f ruff.toml ] || [ -f .ruff.toml ]; then ruff check .; else echo "ruff 설정 없음, 건너뜀"; fi
       - run: pytest -q
 
   web:
