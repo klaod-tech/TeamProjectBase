@@ -1,0 +1,145 @@
+openapi: 3.1.0
+info:
+  title: "{{프로젝트_이름}} API"
+  version: 0.1.0
+  description: |
+    화면이 부르는 공개 API (Rust, backend/). 예시 기능(notes, summaries)은 골격 확인용이다.
+    모델 서비스(model/)는 바깥에 열지 않는다. 그 계약은 model.openapi.yaml.
+  license:
+    name: 비공개
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://localhost:8000
+security: []
+paths:
+  /health:
+    get:
+      summary: 서버 상태
+      description: DB가 안 되면 503. 모델 서비스가 죽어도 200이고 model이 down이다.
+      operationId: health
+      responses:
+        "200":
+          description: 정상
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: DB 연결 실패
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/notes:
+    get:
+      summary: 메모 목록 (최근 50개)
+      operationId: listNotes
+      responses:
+        "200":
+          description: 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Note" }
+    post:
+      summary: 메모 만들기
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NoteCreate" }
+      responses:
+        "201":
+          description: 만들어짐
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Note" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/notes/{id}:
+    get:
+      summary: 메모 한 건
+      operationId: getNote
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: 메모
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Note" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/summaries:
+    post:
+      summary: 메모 요약 (모델 서비스 호출)
+      operationId: createSummary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SummaryCreate" }
+      responses:
+        "200":
+          description: 요약
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+components:
+  responses:
+    Error:
+      description: 공통 오류 형식
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Health:
+      type: object
+      required: [status, db, model]
+      properties:
+        status: { type: string, enum: [ok, down] }
+        db: { type: string, enum: [ok, down] }
+        model: { type: string, enum: [ok, down] }
+    Note:
+      type: object
+      required: [id, title, body, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string, maxLength: 200 }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+    NoteCreate:
+      type: object
+      required: [title, body]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string }
+    SummaryCreate:
+      type: object
+      required: [note_id]
+      properties:
+        note_id: { type: integer, format: int64 }
+        max_sentences: { type: integer, minimum: 1, maximum: 10, default: 2 }
+    Summary:
+      type: object
+      required: [note_id, summary, model]
+      properties:
+        note_id: { type: integer, format: int64 }
+        summary: { type: string }
+        model: { type: string, description: 요약에 쓴 모델 이름과 버전 }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, NOT_FOUND, MODEL_UNAVAILABLE, INTERNAL_ERROR]
+            message: { type: string }
