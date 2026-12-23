@@ -171,29 +171,77 @@
 | 발표·보고서용 | draw.io, Figma, Excalidraw, PPT 중 팀이 편한 것 | 원본 파일 + `docs/diagrams/export/architecture.svg` |
 
 - 발표용 원본 파일도 **저장소에 같이 커밋**한다. (나중에 고칠 수 있게)
-- 초안 틀: 구역 = `subgraph`, 선 라벨 = 데이터 이름. 이름은 예시다. Mermaid는 자리를 마음대로 정하지 못하므로 3-2 배치(외부는 오른쪽 등)는 발표용 그림에서 맞춘다.
+- **완성 견본: [`docs/diagrams/samples/아키텍처_기능구조도_견본.svg`](diagrams/samples/아키텍처_기능구조도_견본.svg)** (가상 프로젝트). 구역마다 카드 3~4개, 선마다 데이터 이름, 향후 추가는 노란 점선, 범례까지 이 지침대로 그린 그림이다. 발표용 그림은 이 수준을 목표로 한다.
+- 아래는 Mermaid 초안 틀이다. 구역 = `subgraph`, 선 라벨 = 데이터 이름, 이름은 예시다. Mermaid는 자리를 마음대로 정하지 못하므로 3-2 배치(외부는 오른쪽 등)는 발표용 그림에서 맞춘다.
 
 ```mermaid
 flowchart TB
-    U1["팀원"]
-    U2["고객"]
+    A1["고객"] & A2["가게 사장님"] & A3["운영자"]
     subgraph SYS["{{프로젝트_이름}}"]
-        direction LR
-        NOTI["notify<br/>알림 (공통)"]
-        PRICE["pricing<br/>가격 계산"]
-        ORDER["orders<br/>주문 처리"]
+        direction TB
+        subgraph UI["화면"]
+            WC["web-customer"] & WO["web-owner"] & WA["web-admin"]
+        end
+        GW["api-gateway<br/>경로 분기 · 토큰 확인"]
+        subgraph BIZ["업무 기능"]
+            MENU["menu<br/>메뉴 · 품절"] --> |"menu_items"| PRICE["pricing<br/>가격 · 할인"]
+            PRICE --> |"PriceQuote"| ORDER["orders<br/>주문 · 상태"]
+            ORDER --> |"PayRequest"| PAY["payments<br/>결제 · 환불"]
+        end
+        NOTI["notify<br/>알림 워커"]
+        AUTH["auth (공통)"]
     end
     subgraph DATA["데이터 층"]
-        DB[("DB<br/>orders, prices")]
+        DB[("PostgreSQL<br/>orders · menu_items · prices")]
+        Q[("Redis<br/>order.created · cart_session")]
+        S3[("파일<br/>menu_images")]
     end
-    EXT["외부 가격 API"]
-    U1 -->|"PriceUpdate"| PRICE
-    U2 -->|"OrderCreate"| ORDER
-    EXT -.->|"price_data"| PRICE
-    PRICE -->|"PriceList"| ORDER
-    ORDER -->|"orders"| DB
-    ORDER -.->|"order.created"| NOTI
+    subgraph EXT["외부 시스템"]
+        PG["결제 PG"] & PUSH["문자 · 푸시"] & DLV["배달대행 API"]
+    end
+    A1 --> WC
+    A2 --> WO
+    A3 --> WA
+    WC --> |"OrderCreate"| GW
+    WO --> |"MenuUpdate"| GW
+    WA --> |"PriceRule"| GW
+    AUTH -.-> |"access_token"| GW
+    GW --> |"MenuUpdate"| MENU
+    GW --> |"PriceRule"| PRICE
+    GW --> |"OrderCreate"| ORDER
+    PAY <--> |"pg_charge / payment.webhook"| PG
+    ORDER --> |"orders"| DB
+    PRICE --> |"prices"| DB
+    MENU --> |"menu_images"| S3
+    ORDER -.-> |"order.created"| Q
+    Q -.-> |"order.created"| NOTI
+    NOTI --> |"push_message"| PUSH
+    NOTI --> |"delivery_request"| DLV
 ```
+
+### 3-8. (선택) 저장소·서비스 의존 지도
+
+기능 구조도가 **"무슨 데이터가 오가나"**라면, 의존 지도는 **"어느 저장소·서비스가 어느 것을 부르나"**를 본다. DB 표의 관계는 ERD(2절)가 맡고, 의존 지도는 **코드 저장소와 실행 중인 서비스** 사이의 호출을 그린다.
+
+| 구성 | 내용 |
+|---|---|
+| 카드 | 저장소(repo)마다 큰 묶음, 안에 그 저장소가 띄우는 서비스 카드 (이름 · 배포 주소 · 언어 태그) |
+| 선 | 실제 호출 한 줄 = 선 하나. 선 색 = 부르는 쪽 묶음 색 |
+| 위쪽 숫자 | 저장소 수, 서비스 수, 호출선 수, 그리고 **검토가 필요한 것의 수** (아래) |
+| 거르기 | 외부 클라이언트, 고객 전용, 데이터 저장소 등 묶음 종류별로 켜고 끄기 |
+| 카드 누르기 | 그 서비스로 들어오고 나가는 호출 목록, 설정 위치 |
+| 현재 / 개선안 | 지금 구조와 바꾸려는 구조를 같은 배치로 나란히 |
+
+**검토 표시 (숫자로 세고 그림에서 강조)**
+
+| 표시 | 뜻 | 왜 문제인가 |
+|---|---|---|
+| 서로 호출하는 쌍 | A가 B를, B가 A를 부른다 | 한쪽을 바꾸면 다른 쪽이 깨지고, 배포 순서가 꼬인다 |
+| 공개 주소 우회 | 같은 망 안의 서비스를 **공개 도메인**으로 부른다 | 느리고, 바깥으로 나갔다 들어와 보안 검사·요금이 붙는다 |
+| 쓰이지 않는 설정 | 환경변수에 다른 서비스 주소가 있는데 호출하는 코드가 없다 | 지울 수 있는 설정인지, 빠진 호출인지 확인 |
+
+- **언제 만드나:** 저장소가 2개 이상이거나 서비스가 4개 이상일 때. 백엔드 하나에 DB 하나면 기능 구조도로 충분하다 (`00` 4-1절 "나중에 검토할 기능").
+- **자동으로 만들 수 있다.** compose 서비스 목록 + 환경변수의 다른 서비스 주소 + 코드에서 그 주소를 쓰는 곳을 모으면 호출선이 나온다. 손으로 그리면 금방 틀리므로, 필요해지면 스크립트로 만들고 결과는 HTML 한 장(거르기·누르기 포함)으로 둔다.
 
 ### 3-7. 완성 점검
 
