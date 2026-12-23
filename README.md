@@ -17,6 +17,8 @@
 | 작업자 문서 | `docs/workers/` | 작업자 1명당 문서 1개. 기본 4개 + 템플릿 |
 | 작업자 목록 | `team.conf` | 작업자 id, 담당 폴더, 문서 위치 (스크립트가 읽음) |
 | 계약 | `contracts/` | API 명세, DB 스키마 등 작업자들이 함께 지키는 약속 (관리자만 수정) |
+| 실행 골격 | `backend/`(Rust), `model/`(Python), `infra/` | 바로 도는 최소 서비스: Rust API → Python 모델 서비스, PostgreSQL (ADR 0002) |
+| Rust 읽기 안내 | `docs/09_Rust_읽기_안내.md` | 자바·코틀린 대응표, 리뷰 때 볼 것 |
 | 작업 목록 | `tasks.md` | 관리자가 관리하는 작업판 (AI용) |
 | 스크립트 | `scripts/` | 작업자 worktree 만들기, 작업자 문서 배포, 작업자 추가 |
 | 칸반 보드 | `tools/team-board/` | 사람 팀원용 웹 칸반 보드 (Firebase) |
@@ -31,15 +33,38 @@
 관리자 Claude (CLAUDE.md → docs/00, 00_운영, 05)
    │  계약 작성, 작업 배정, 결과 확인, 다이어그램
    ├── 작업자 A (Codex) ── /pipeline  ── AGENTS.md
-   ├── 작업자 B (Codex) ── /backend   ── AGENTS.md
+   ├── 작업자 B (Codex) ── /backend   ── AGENTS.md   (Rust API)
    ├── 작업자 C (Codex) ── /web       ── AGENTS.md
    ├── 작업자 D (Codex) ── /infra     ── AGENTS.md
+   ├── 작업자 M (Codex) ── /model     ── AGENTS.md   (Python 모델 서비스)
    └── ... 작업자 N  (프로젝트마다 N명. team.conf로 정함)
 ```
 
 - 작업자는 **자기 폴더만** 고치고, 각자 **git worktree + 자기 브랜치**에서 일합니다.
 - 작업자 문서의 원본은 `docs/workers/`에 하나만 있고, 스크립트가 각 worktree의 담당 폴더에 `AGENTS.md`로 복사합니다. (원본이 하나라 문서가 어긋나지 않음)
 - `develop`, `main` 병합은 **사람(리더)만** 합니다.
+
+---
+
+## 실행 골격 (Rust API + Python 모델)
+
+```
+화면 ──HTTP──▶ api (Rust, :8000) ──HTTP(내부)──▶ model (Python, 내부 전용)
+                   └──────────── PostgreSQL ────────────┘
+```
+
+```bash
+docker compose -f infra/docker-compose.yml up -d --build        # 전체 실행
+SMOKE_WRITE=1 bash scripts/smoke-test.sh http://localhost:8000  # 메모 → 요약까지 확인
+```
+
+| 폴더 | 들어 있는 것 | 시험 |
+|---|---|---|
+| `backend/` | Axum 라우터, 공통 오류 형식, 설정, DB 마이그레이션, 모델 호출 클라이언트, 예시 기능(메모·요약) | `cargo test` (API 5 + 계약 2) |
+| `model/` | FastAPI, 요약 자리표시자(실제 모델로 바꿀 자리) | `pytest` (4, 계약 포함) |
+| `infra/` | compose (바깥에는 api만 열림), `.env.example` | CI 통합 검사 |
+
+예시 기능은 골격이 도는지 보는 용도다. 주제가 정해지면 `contracts/`부터 바꾸고 ADR을 쓴다. Rust 코드 읽는 법은 `docs/09_Rust_읽기_안내.md`.
 
 ---
 

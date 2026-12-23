@@ -18,3 +18,14 @@
 | `glossary.md` | 용어 정리 (팀원마다 다르게 부르지 않게) | 비전공자가 섞여 있으면 |
 
 프로젝트 종류에 따라 추가한다. (예: LLM 프로젝트는 `models.md`, `prompts/`)
+
+## 지금 들어 있는 것 (Rust API + Python 모델 골격, ADR 0002)
+
+| 파일 | 내용 | 검사 |
+|---|---|---|
+| `openapi.yaml` | 화면이 부르는 공개 API (backend/, Rust) | CI redocly, `backend/tests/contract.rs`가 경로 일치 확인 |
+| `model.openapi.yaml` | backend만 부르는 내부 모델 API (model/, Python) | CI redocly, `model/tests`가 경로 일치 확인 |
+| `schema.sql` | DB 표. `backend/migrations`와 같아야 함 | `backend/tests/contract.rs`, ERD 자동 생성 |
+| `env.md` | 환경변수 이름 | — |
+
+들어 있는 기능(notes, summaries)은 **골격이 도는지 보는 예시**다. 실제 주제가 정해지면 ADR을 쓰고 바꾼다.

@@ -1,0 +1,41 @@
+# 전체 실행: docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+# 바깥에 여는 포트는 api(8000)뿐이다. model과 postgres는 compose 내부 망에서만 보인다.
+name: app
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}   # 개발용 기본값. 운영은 infra/.env에 정한다
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 3s
+      retries: 20
+
+  model:
+    build: ../model
+    restart: unless-stopped
+    environment:
+      MODEL_NAME: ${MODEL_NAME:-rule-based-v0}
+    # ports 없음: 내부 전용 (Rust api만 부른다)
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      model: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/app
+      MODEL_URL: http://model:8001
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

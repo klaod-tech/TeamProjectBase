@@ -1,5 +1,6 @@
 # CI: PR과 작업 브랜치 push마다 규칙과 테스트를 자동 검사한다.
-# 폴더(backend, web, pipeline, infra)가 아직 없거나 설정 파일이 없으면 해당 검사는 자동으로 건너뛴다.
+# 폴더(backend, model, web, pipeline, infra)가 아직 없거나 설정 파일이 없으면 해당 검사는 자동으로 건너뛴다.
+# backend는 Cargo.toml이 있으면 Rust, requirements.txt/pyproject.toml이 있으면 Python으로 검사한다.
 name: ci
 
 on:
@@ -21,6 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       backend_py: ${{ steps.d.outputs.backend_py }}
+      backend_rs: ${{ steps.d.outputs.backend_rs }}
+      model_py: ${{ steps.d.outputs.model_py }}
+      model_openapi: ${{ steps.d.outputs.model_openapi }}
       pipeline_py: ${{ steps.d.outputs.pipeline_py }}
       web_node: ${{ steps.d.outputs.web_node }}
       openapi: ${{ steps.d.outputs.openapi }}
@@ -31,6 +35,9 @@ jobs:
         run: |
           has(){ for f in "$@"; do [ -f "$f" ] && { echo true; return; }; done; echo false; }
           echo "backend_py=$(has backend/requirements.txt backend/pyproject.toml)" >> "$GITHUB_OUTPUT"
+          echo "backend_rs=$(has backend/Cargo.toml)" >> "$GITHUB_OUTPUT"
+          echo "model_py=$(has model/requirements.txt model/pyproject.toml)" >> "$GITHUB_OUTPUT"
+          echo "model_openapi=$(has contracts/model.openapi.yaml)" >> "$GITHUB_OUTPUT"
           echo "pipeline_py=$(has pipeline/requirements.txt pipeline/pyproject.toml)" >> "$GITHUB_OUTPUT"
           echo "web_node=$(has web/package.json)" >> "$GITHUB_OUTPUT"
           echo "openapi=$(has contracts/openapi.yaml)" >> "$GITHUB_OUTPUT"
@@ -100,7 +107,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npx -y @redocly/cli lint contracts/openapi.yaml
+      - name: 공개 API (openapi.yaml)
+        run: npx -y @redocly/cli lint contracts/openapi.yaml
+      - name: 내부 모델 API (model.openapi.yaml)
+        if: needs.detect.outputs.model_openapi == 'true'
+        run: npx -y @redocly/cli lint contracts/model.openapi.yaml
 
   backend:
     needs: detect
@@ -116,6 +127,54 @@ jobs:
     #     options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
     # env:
     #   TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          pip install -U pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install -e ".[dev]" || pip install -e .; fi
+          pip install pytest ruff
+      - name: ruff (프로젝트에 ruff 설정이 있을 때만)
+        run: |
+          if grep -qs '\[tool.ruff' pyproject.toml || [ -f ruff.toml ] || [ -f .ruff.toml ]; then ruff check .; else echo "ruff 설정 없음, 건너뜀"; fi
+      - run: pytest -q
+
+  backend-rust:
+    needs: detect
+    if: needs.detect.outputs.backend_rs == 'true'
+    name: backend (Rust)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      # sqlx::test가 시험마다 이 서버에 임시 DB를 만들고 지운다
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: backend }
+      - name: 형식 (cargo fmt)
+        run: cargo fmt --check
+      - name: 정적 검사 (clippy, 경고도 실패)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: 시험 (API + 계약)
+        run: cargo test
+
+  model:
+    needs: detect
+    if: needs.detect.outputs.model_py == 'true'
+    name: model (Python)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: model } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -162,8 +221,10 @@ jobs:
       - run: npm run build --if-present
 
   integration:
-    needs: [detect, backend]
-    if: always() && needs.detect.outputs.compose == 'true' && needs.backend.result != 'failure'
+    needs: [detect, backend, backend-rust, model]
+    if: >-
+      always() && needs.detect.outputs.compose == 'true'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     name: 통합 검사 (docker compose + 스모크)
     runs-on: ubuntu-latest
     steps:
@@ -175,7 +236,8 @@ jobs:
         run: |
           file=infra/docker-compose.yml; [ -f "$file" ] || file=infra/compose.yml
           docker compose -f "$file" --env-file infra/.env up -d --build
-      - name: 스모크 테스트
+      - name: 스모크 테스트 (CI는 쓰기 흐름까지)
+        env: { SMOKE_WRITE: "1" }
         run: bash scripts/smoke-test.sh "${{ vars.CI_BASE_URL || 'http://localhost:8000' }}"
       - name: 실패하면 로그 출력
         if: failure()
